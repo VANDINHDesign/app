@@ -17,11 +17,75 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0D271A; }
   body { box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #ask { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.55); font-family: system-ui, sans-serif; }
+  #ask[hidden] { display: none; }
+  #ask div { box-sizing: border-box; width: 100%; max-width: 440px; background: #fff; color: #14261d; border-radius: 18px 18px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); }
+  #ask h2 { margin: 0 0 8px; font-size: 19px; }
+  #ask p { margin: 0 0 16px; font-size: 15px; line-height: 1.45; }
+  #ask button { width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 600; background: #0D271A; color: #fff; }
+  #ask button.later { background: none; color: #5b6b62; margin-top: 6px; }
 </style>
 </head>
 <body>
 <iframe title="VAN DINH · Quản lý may đo"
   src="https://script.google.com/macros/s/AKfycbxH6Jgo2-VKK1WlgdmbPPFNLlokacJGP2-X49MXvVXECPQEpQJT8VX9ziBiuphAbdzc/exec"
   allow="camera; clipboard-write; web-share; fullscreen"></iframe>
+<div id="ask" hidden><div>
+  <h2 id="askTitle">Bật thông báo</h2>
+  <p id="askText">Để máy báo ngay khi bạn được giao việc hoặc có đơn mới, kể cả lúc app đang đóng. Bấm nút dưới, rồi chọn "Cho phép".</p>
+  <button id="askYes">Bật thông báo</button>
+  <button id="askNo" class="later">Để sau</button>
+</div></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-messaging.js";
+// Các mã công khai của dự án Firebase (không phải mật khẩu)
+const CONFIG = { apiKey: "AIzaSyBLE4I4a5zUqfDpF4I2dyI-08aDJh1yEYo", projectId: "vandinh-quan-ly", messagingSenderId: "248070797513", appId: "1:248070797513:web:b4b705c28728825ccdb518" };
+const VAPID = "BHrrNTSGoEssud4PZ_g7nAzVMCTEVjKADxdgawbsrnh6GjCeETwQQ_d77iaVgCeaDYXJAgfOOxAbhV5XYWEL2sI";
+const $ = id => document.getElementById(id);
+let app = null, pushToken = "", pending = null;
+const send = m => { if (app) app.source.postMessage(m, app.origin); };
+function showAsk() {
+  if (sessionStorage.getItem("vd_later")) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (ios && !installed) { $("askText").textContent = "iPhone chỉ báo được khi mở từ biểu tượng trên màn hình chính: bấm Chia sẻ, chọn \"Thêm vào MH chính\", rồi mở từ biểu tượng VAN DINH."; $("askYes").hidden = true; }
+  else if (!("Notification" in window)) return;
+  else if (Notification.permission === "denied") { $("askTitle").textContent = "Thông báo đang bị chặn"; $("askText").textContent = "Vào Cài đặt của điện thoại, tìm VAN DINH (hoặc trình duyệt), bật Thông báo rồi mở lại app."; $("askYes").hidden = true; }
+  $("ask").hidden = false;
+}
+async function register() {
+  if (!(await isSupported().catch(() => false))) return;
+  const messaging = getMessaging(initializeApp(CONFIG));
+  const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js");
+  await navigator.serviceWorker.ready;
+  pushToken = await getToken(messaging, { vapidKey: VAPID, serviceWorkerRegistration: reg });
+  send({ vd: "push", token: pushToken });
+  onMessage(messaging, () => {}); // app đang mở đã có chuông riêng
+}
+let started = false;
+const start = () => { if (!started) { started = true; register().catch(e => { started = false; console.warn(e); }); } };
+addEventListener("message", e => {
+  // chỉ nhận tin từ khung app (Google) đã nhúng trong trang này
+  if (!e.data || e.data.vd !== "app-ready" || !/\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) return;
+  app = { source: e.source, origin: e.origin };
+  send({ vd: "ack" });
+  if (pushToken) send({ vd: "push", token: pushToken });
+  if (pending) { send(pending); pending = null; }
+  if ("Notification" in window && Notification.permission === "granted") start(); else showAsk();
+});
+$("askYes").onclick = async () => {
+  const p = await Notification.requestPermission();
+  $("ask").hidden = true;
+  if (p === "granted") start(); else showAsk();
+};
+$("askNo").onclick = () => { sessionStorage.setItem("vd_later", "1"); $("ask").hidden = true; };
+const open = d => { if (app) send(d); else pending = d; };
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.vd === "open") open(e.data); });
+if (location.hash.startsWith("#go=")) {
+  const q = new URLSearchParams(location.hash.slice(1));
+  open({ vd: "open", go: q.get("go"), id: q.get("id") });
+  history.replaceState(null, "", location.pathname);
+}
+</script>
 </body>
 </html>
