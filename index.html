@@ -83,6 +83,8 @@ const start = () => { if (!started) { started = true; register().catch(e => { st
 addEventListener("message", e => {
   // người dùng kéo xuống để tải lại: nạp lại cả trang vỏ
   if (e.data && e.data.vd === "reload" && /\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) { location.reload(); return; }
+  // gửi phiếu đặt may qua Zalo: trang vỏ mới mở được bảng Chia sẻ của điện thoại
+  if (e.data && e.data.vd === "share" && /\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) { shareBox(e.data); return; }
   // chỉ nhận tin từ khung app (Google) đã nhúng trong trang này
   if (!e.data || e.data.vd !== "app-ready" || !/\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) return;
   app = { source: e.source, origin: e.origin };
@@ -97,6 +99,24 @@ $("askYes").onclick = async () => {
   if (p === "granted") start(); else showAsk();
 };
 $("askNo").onclick = () => { sessionStorage.setItem("vd_later", "1"); $("ask").hidden = true; };
+function shareBox(d) {
+  if (!/^data:image\/png;base64,/.test(d.img || "")) return;
+  const bin = atob(d.img.split(",")[1]), a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  const file = new File([a], String(d.name || "phieu.png"), { type: "image/png" });
+  let box = document.getElementById("share"); if (box) box.remove();
+  box = document.createElement("div"); box.id = "share";
+  box.style.cssText = "position:fixed;inset:0;z-index:99;background:rgba(13,39,26,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px";
+  const img = document.createElement("img"); img.src = d.img; img.style.cssText = "max-width:100%;max-height:62vh;border-radius:10px";
+  const mk = (t, bg) => { const b = document.createElement("button"); b.textContent = t; b.style.cssText = "width:100%;max-width:360px;min-height:52px;border:0;border-radius:12px;font-size:18px;font-weight:700;background:" + bg; box.appendChild(b); return b; };
+  box.appendChild(img);
+  mk("Chọn Zalo để gửi", "#D9B45B").onclick = async () => {
+    try { await navigator.share({ files: [file], text: String(d.text || "") }); box.remove(); }
+    catch (x) { if (x.name !== "AbortError") alert("Máy này chưa chia sẻ được. Hãy giữ ngón tay vào ảnh để lưu rồi gửi trong Zalo."); }
+  };
+  mk("Đóng", "#F6EEDC").onclick = () => box.remove();
+  document.body.appendChild(box);
+}
 const open = d => { if (app) send(d); else pending = d; };
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.vd === "open") open(e.data); if (e.data && e.data.vd === "ping") send({ vd: "ping" }); });
 if (location.hash.startsWith("#go=")) {
