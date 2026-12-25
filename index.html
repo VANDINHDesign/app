@@ -65,6 +65,8 @@ async function register() {
 let started = false;
 const start = () => { if (!started) { started = true; register().catch(e => { started = false; console.warn(e); }); } };
 addEventListener("message", e => {
+  // người dùng kéo xuống để tải lại: nạp lại cả trang vỏ
+  if (e.data && e.data.vd === "reload" && /\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) { location.reload(); return; }
   // chỉ nhận tin từ khung app (Google) đã nhúng trong trang này
   if (!e.data || e.data.vd !== "app-ready" || !/\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) return;
   app = { source: e.source, origin: e.origin };
