@@ -82,7 +82,7 @@ $("askYes").onclick = async () => {
 };
 $("askNo").onclick = () => { sessionStorage.setItem("vd_later", "1"); $("ask").hidden = true; };
 const open = d => { if (app) send(d); else pending = d; };
-if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.vd === "open") open(e.data); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.vd === "open") open(e.data); if (e.data && e.data.vd === "ping") send({ vd: "ping" }); });
 if (location.hash.startsWith("#go=")) {
   const q = new URLSearchParams(location.hash.slice(1));
   open({ vd: "open", go: q.get("go"), id: q.get("id") });
