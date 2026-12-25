@@ -27,6 +27,22 @@
 </style>
 </head>
 <body>
+<script>
+// Giữ đăng nhập cho app trong khung: chỉ trả lời đúng khung app đã nhúng ở trang này
+addEventListener("message", e => {
+  const d = e.data;
+  if (!d || (d.vd !== "need-token" && d.vd !== "keep-token")) return;
+  let host = ""; try { host = new URL(e.origin).hostname; } catch (x) { return; }
+  if (!/\.googleusercontent\.com$/.test(host)) return;
+  const frame = document.querySelector("iframe");
+  let w = e.source, mine = false;
+  for (let i = 0; w && i < 6; i++) { if (frame && w === frame.contentWindow) { mine = true; break; } if (w === w.parent) break; w = w.parent; }
+  if (!mine) return;
+  if (d.vd === "need-token") e.source.postMessage({ vd: "token", t: localStorage.getItem("vd_tok") || "" }, e.origin);
+  else if (d.t) localStorage.setItem("vd_tok", String(d.t));
+  else localStorage.removeItem("vd_tok");
+});
+</script>
 <iframe title="VAN DINH · Quản lý may đo"
   src="https://script.google.com/macros/s/AKfycbxH6Jgo2-VKK1WlgdmbPPFNLlokacJGP2-X49MXvVXECPQEpQJT8VX9ziBiuphAbdzc/exec"
   allow="camera; clipboard-write; web-share; fullscreen"></iframe>
