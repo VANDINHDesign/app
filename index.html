@@ -56,37 +56,44 @@ addEventListener("message", e => {
   allow="camera; geolocation; clipboard-write; web-share; fullscreen"></iframe>
 <div id="splash"><img src="icon-192.png" alt="VAN DINH"><i></i><div id="splashText">Đang mở app…</div><button id="splashRetry" hidden>Tải lại</button></div>
 <script>
-// Màn chờ và tự mở lại: máy để lâu thì khung app bên trong có thể bị điện thoại tắt, chỉ còn nền xanh
+// Màn chờ và tự mở lại: máy để lâu thì khung app bên trong có thể bị điện thoại tắt hoặc mất liên lạc với máy chủ
 (function () {
   const frame = document.querySelector("iframe"), splash = document.getElementById("splash"), retry = document.getElementById("splashRetry"), text = document.getElementById("splashText");
-  let win = null, origin = "", last = 0, away = 0, slow = 0, fallback = 0;
+  const LONG = 10 * 60000; // vắng lâu hơn mức này thì mở mới hoàn toàn
+  let win = null, origin = "", last = 0, away = 0, slow = 0, fallback = 0, tries = 0, probe = 0, seen = Date.now();
   const hide = () => { splash.hidden = true; clearTimeout(slow); clearTimeout(fallback); };
-  const wait = () => {
-    splash.hidden = false; retry.hidden = true; text.textContent = "Đang mở app…"; clearTimeout(slow);
-    slow = setTimeout(() => { retry.hidden = false; text.textContent = navigator.onLine ? "Mạng hơi chậm, chờ thêm chút hoặc bấm Tải lại." : "Máy đang mất mạng."; }, 12000);
-  };
   const reload = () => { win = null; wait(); frame.src = frame.src; };
+  const wait = () => {
+    splash.hidden = false; retry.hidden = true; text.textContent = "Đang mở app…"; clearTimeout(slow); clearTimeout(fallback);
+    slow = setTimeout(() => { retry.hidden = false; text.textContent = navigator.onLine ? "Mạng hơi chậm, chờ thêm chút hoặc bấm Tải lại." : "Máy đang mất mạng."; }, 12000);
+    // app không báo "đã mở": tự thử lại hai lần, sau đó bỏ màn chờ để thấy khung đang báo gì
+    fallback = setTimeout(() => { if (tries++ < 2) reload(); else hide(); }, 22000);
+  };
   wait();
-  retry.onclick = reload;
-  // app bản cũ không báo "đã mở": khung nạp xong một lúc thì tự bỏ màn chờ
-  frame.addEventListener("load", () => { clearTimeout(fallback); fallback = setTimeout(hide, 7000); });
+  retry.onclick = () => { tries = 0; location.reload(); };
   addEventListener("message", e => {
     let host = ""; try { host = new URL(e.origin).hostname; } catch (x) { return; }
     if (!/\.googleusercontent\.com$/.test(host) || !e.data) return;
     win = e.source; origin = e.origin; last = Date.now();
-    if (e.data.vd === "alive" || e.data.vd === "app-ready") hide();
+    if (e.data.vd === "alive" || e.data.vd === "app-ready") { tries = 0; hide(); }
   });
+  const fresh = () => { if (!navigator.onLine) return false; location.reload(); return true; };
   const back = () => {
     if (!away) return;
-    const gone = Date.now() - away, since = Date.now(); away = 0;
-    if (gone < 60000 || !navigator.onLine) return;
-    if (!win) { if (gone > 30 * 60000) reload(); return; }
+    const gone = Date.now() - away, since = Date.now();
+    if (gone > LONG) { if (fresh()) away = 0; return; }
+    away = 0;
+    if (gone < 20000 || !navigator.onLine) return;
+    if (!win) { reload(); return; }
     try { win.postMessage({ vd: "alive?" }, origin); } catch (x) { reload(); return; }
-    // không trả lời nghĩa là khung đã chết: mở lại
-    setTimeout(() => { if (last < since && !document.hidden) reload(); }, 6000);
+    // app chỉ trả lời khi còn gọi được máy chủ: im lặng nghĩa là đã kẹt, mở lại
+    clearTimeout(probe); probe = setTimeout(() => { if (last < since && !document.hidden) reload(); }, 10000);
   };
   document.addEventListener("visibilitychange", () => { if (document.hidden) away = Date.now(); else back(); });
-  addEventListener("pageshow", e => { if (e.persisted) reload(); });
+  // có máy không báo khi mở lại app: tự đo khoảng thời gian đã ngủ
+  setInterval(() => { if (document.hidden) return; const gap = Date.now() - seen; if (gap > LONG && !fresh()) return; seen = Date.now(); }, 3000);
+  addEventListener("online", () => { if (!splash.hidden) reload(); });
+  addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 })();
 </script>
 <div id="ask" hidden><div>
