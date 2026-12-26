@@ -6,6 +6,8 @@
 <title>VAN DINH · Quản lý may đo</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0D271A">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="VAN DINH">
@@ -24,6 +26,12 @@
   #ask p { margin: 0 0 16px; font-size: 15px; line-height: 1.45; }
   #ask button { width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 600; background: #0D271A; color: #fff; }
   #ask button.later { background: none; color: #5b6b62; margin-top: 6px; }
+  #splash { position: fixed; inset: 0; z-index: 5; background: #0D271A; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #F3DFB8; font-family: system-ui, sans-serif; text-align: center; padding: 24px; }
+  #splash[hidden] { display: none; }
+  #splash img { width: 112px; height: 112px; border-radius: 24px; }
+  #splash i { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(243,223,184,.25); border-top-color: #F3DFB8; animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #splash button { border: 1px solid #C29B6C; background: none; color: #F3DFB8; border-radius: 12px; padding: 12px 26px; font-size: 16px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -46,6 +54,41 @@ addEventListener("message", e => {
 <iframe title="VAN DINH · Quản lý may đo"
   src="https://script.google.com/macros/s/AKfycbxH6Jgo2-VKK1WlgdmbPPFNLlokacJGP2-X49MXvVXECPQEpQJT8VX9ziBiuphAbdzc/exec"
   allow="camera; geolocation; clipboard-write; web-share; fullscreen"></iframe>
+<div id="splash"><img src="icon-192.png" alt="VAN DINH"><i></i><div id="splashText">Đang mở app…</div><button id="splashRetry" hidden>Tải lại</button></div>
+<script>
+// Màn chờ và tự mở lại: máy để lâu thì khung app bên trong có thể bị điện thoại tắt, chỉ còn nền xanh
+(function () {
+  const frame = document.querySelector("iframe"), splash = document.getElementById("splash"), retry = document.getElementById("splashRetry"), text = document.getElementById("splashText");
+  let win = null, origin = "", last = 0, away = 0, slow = 0, fallback = 0;
+  const hide = () => { splash.hidden = true; clearTimeout(slow); clearTimeout(fallback); };
+  const wait = () => {
+    splash.hidden = false; retry.hidden = true; text.textContent = "Đang mở app…"; clearTimeout(slow);
+    slow = setTimeout(() => { retry.hidden = false; text.textContent = navigator.onLine ? "Mạng hơi chậm, chờ thêm chút hoặc bấm Tải lại." : "Máy đang mất mạng."; }, 12000);
+  };
+  const reload = () => { win = null; wait(); frame.src = frame.src; };
+  wait();
+  retry.onclick = reload;
+  // app bản cũ không báo "đã mở": khung nạp xong một lúc thì tự bỏ màn chờ
+  frame.addEventListener("load", () => { clearTimeout(fallback); fallback = setTimeout(hide, 7000); });
+  addEventListener("message", e => {
+    let host = ""; try { host = new URL(e.origin).hostname; } catch (x) { return; }
+    if (!/\.googleusercontent\.com$/.test(host) || !e.data) return;
+    win = e.source; origin = e.origin; last = Date.now();
+    if (e.data.vd === "alive" || e.data.vd === "app-ready") hide();
+  });
+  const back = () => {
+    if (!away) return;
+    const gone = Date.now() - away, since = Date.now(); away = 0;
+    if (gone < 60000 || !navigator.onLine) return;
+    if (!win) { if (gone > 30 * 60000) reload(); return; }
+    try { win.postMessage({ vd: "alive?" }, origin); } catch (x) { reload(); return; }
+    // không trả lời nghĩa là khung đã chết: mở lại
+    setTimeout(() => { if (last < since && !document.hidden) reload(); }, 6000);
+  };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) away = Date.now(); else back(); });
+  addEventListener("pageshow", e => { if (e.persisted) reload(); });
+})();
+</script>
 <div id="ask" hidden><div>
   <h2 id="askTitle">Bật thông báo</h2>
   <p id="askText">Để máy báo ngay khi bạn được giao việc hoặc có đơn mới, kể cả lúc app đang đóng. Bấm nút dưới, rồi chọn "Cho phép".</p>
