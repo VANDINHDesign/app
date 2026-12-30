@@ -6,7 +6,7 @@ self.addEventListener('push', e => {
   try { d = e.data.json().data || {}; } catch (err) { /* tin không đọc được */ }
   e.waitUntil(Promise.all([
     self.registration.showNotification(d.title || 'VAN DINH', {
-      body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: (d.go || '') + (d.id || ''), renotify: true, data: { go: d.go || '', id: d.id || '' }
+      body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: (d.go || '') + (d.id || ''), renotify: true, vibrate: [200, 100, 200], data: { go: d.go || '', id: d.id || '' }
     }),
     // app đang mở thì báo cho app tải dữ liệu mới ngay
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list.forEach(c => c.postMessage({ vd: 'ping' })))

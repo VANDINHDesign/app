@@ -111,42 +111,62 @@ const VAPID = "BHrrNTSGoEssud4PZ_g7nAzVMCTEVjKADxdgawbsrnh6GjCeETwQQ_d77iaVgCeaD
 const $ = id => document.getElementById(id);
 let app = null, pushToken = "", pending = null;
 const send = m => { if (app) app.source.postMessage(m, app.origin); };
-function showAsk() {
-  if (sessionStorage.getItem("vd_later")) return;
+function pushState() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (ios && !installed) return "ios";
+  if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) return "none";
+  if (Notification.permission === "denied") return "blocked";
+  return Notification.permission === "granted" && pushToken ? "on" : "off";
+}
+const report = s => send({ vd: "push-state", s: s || pushState() });
+function showAsk(force) {
+  if (!force && sessionStorage.getItem("vd_later")) return;
+  $("askTitle").textContent = "Bật thông báo"; $("askYes").hidden = false;
+  $("askText").textContent = "Để máy báo ngay khi bạn được giao việc hoặc có đơn mới, kể cả lúc app đang đóng. Bấm nút dưới, rồi chọn \"Cho phép\".";
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   if (ios && !installed) { $("askText").textContent = "iPhone chỉ báo được khi mở từ biểu tượng trên màn hình chính: bấm Chia sẻ, chọn \"Thêm vào MH chính\", rồi mở từ biểu tượng VAN DINH."; $("askYes").hidden = true; }
-  else if (!("Notification" in window)) return;
+  else if (pushState() === "none") { $("askTitle").textContent = "Máy này chưa nhận được thông báo"; $("askText").textContent = "Hãy mở app bằng Chrome (không mở trong Zalo hay Facebook) và cập nhật máy, rồi thêm app vào màn hình chính."; $("askYes").hidden = true; }
   else if (Notification.permission === "denied") { $("askTitle").textContent = "Thông báo đang bị chặn"; $("askText").textContent = "Vào Cài đặt của điện thoại, tìm VAN DINH (hoặc trình duyệt), bật Thông báo rồi mở lại app."; $("askYes").hidden = true; }
   $("ask").hidden = false;
 }
 async function register() {
-  if (!(await isSupported().catch(() => false))) return;
+  if (!(await isSupported().catch(() => false))) { report("none"); return; }
   const messaging = getMessaging(initializeApp(CONFIG));
   const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js");
   await navigator.serviceWorker.ready;
   pushToken = await getToken(messaging, { vapidKey: VAPID, serviceWorkerRegistration: reg });
   send({ vd: "push", token: pushToken });
+  report();
   onMessage(messaging, () => {}); // app đang mở đã có chuông riêng
 }
 let started = false;
-const start = () => { if (!started) { started = true; register().catch(e => { started = false; console.warn(e); }); } };
+const start = () => { if (!started) { started = true; register().catch(e => { started = false; report("err"); console.warn(e); }); } };
 addEventListener("message", e => {
   // người dùng kéo xuống để tải lại: nạp lại cả trang vỏ
   if (e.data && e.data.vd === "reload" && /\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) { location.reload(); return; }
   // gửi phiếu đặt may qua Zalo: trang vỏ mới mở được bảng Chia sẻ của điện thoại
   if (e.data && e.data.vd === "share" && /\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) { shareBox(e.data); return; }
+  // nút "Bật thông báo" trong Cài đặt của app
+  if (e.data && e.data.vd === "push-ask" && /\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) {
+    app = { source: e.source, origin: e.origin };
+    report();
+    if (pushState() === "off" && Notification.permission === "granted") { started = false; start(); } else if (pushState() !== "on") showAsk(true);
+    return;
+  }
   // chỉ nhận tin từ khung app (Google) đã nhúng trong trang này
   if (!e.data || e.data.vd !== "app-ready" || !/\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) return;
   app = { source: e.source, origin: e.origin };
   send({ vd: "ack" });
   if (pushToken) send({ vd: "push", token: pushToken });
   if (pending) { send(pending); pending = null; }
+  report();
   if ("Notification" in window && Notification.permission === "granted") start(); else showAsk();
 });
 $("askYes").onclick = async () => {
   const p = await Notification.requestPermission();
   $("ask").hidden = true;
-  if (p === "granted") start(); else showAsk();
+  report();
+  if (p === "granted") start(); else showAsk(true);
 };
 $("askNo").onclick = () => { sessionStorage.setItem("vd_later", "1"); $("ask").hidden = true; };
 function shareBox(d) {
