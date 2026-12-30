@@ -31,6 +31,10 @@
   #ask button.later { background: none; color: #5b6b62; margin-top: 6px; }
   #splash { position: fixed; inset: 0; z-index: 5; background: #0D271A; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #F3DFB8; font-family: system-ui, sans-serif; text-align: center; padding: 24px; }
   #splash[hidden] { display: none; }
+  #splash a, #direct2 { color: #0D271A; background: #F3DFB8; border-radius: 12px; padding: 13px 26px; font-size: 16px; font-weight: 700; text-decoration: none; }
+  #splash a[hidden], #direct2[hidden] { display: none; }
+  #splash small { font-size: 12px; opacity: .8; max-width: 300px; }
+  #direct2 { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); text-align: center; font-family: system-ui, sans-serif; }
   #splash img { width: 112px; height: 112px; border-radius: 24px; }
   #splash i { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(243,223,184,.25); border-top-color: #F3DFB8; animation: spin .9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -57,7 +61,18 @@ addEventListener("message", e => {
 <iframe fetchpriority="high" title="VAN DINH · Quản lý may đo"
   src="https://script.google.com/macros/s/AKfycbxH6Jgo2-VKK1WlgdmbPPFNLlokacJGP2-X49MXvVXECPQEpQJT8VX9ziBiuphAbdzc/exec"
   allow="camera; geolocation; clipboard-write; web-share; fullscreen"></iframe>
-<div id="splash"><img src="icon-192.png" alt="VAN DINH"><i></i><div id="splashText">Đang mở app…</div><button id="splashRetry" hidden>Tải lại</button></div>
+<div id="splash"><img src="icon-192.png" alt="VAN DINH"><i></i><div id="splashText">Đang mở app…</div><button id="splashRetry" hidden>Tải lại</button><a id="direct" href="https://script.google.com/macros/s/AKfycbxH6Jgo2-VKK1WlgdmbPPFNLlokacJGP2-X49MXvVXECPQEpQJT8VX9ziBiuphAbdzc/exec" hidden>Mở thẳng app</a><small id="splashInfo" hidden></small></div>
+<a id="direct2" href="https://script.google.com/macros/s/AKfycbxH6Jgo2-VKK1WlgdmbPPFNLlokacJGP2-X49MXvVXECPQEpQJT8VX9ziBiuphAbdzc/exec" hidden>App chưa lên? Bấm để mở thẳng</a>
+<script>
+// Viết kiểu cũ và đứng riêng: máy có kẹt ở đâu thì sau 10 giây vẫn hiện lối mở thẳng và thông tin máy
+setTimeout(function () {
+  var s = document.getElementById("splash"); if (s.hidden) return;
+  var u = navigator.userAgent, a = /Android [0-9.]+|OS [0-9_]+/.exec(u), c = /(Chrome|CriOS|Version)\/[0-9]+/.exec(u);
+  var i = document.getElementById("splashInfo");
+  i.textContent = "Máy: " + (a ? a[0].replace(/_/g, ".") : "?") + " · " + (c ? c[0] : "?") + " (chụp màn hình này gửi quản lý)";
+  i.hidden = false; document.getElementById("direct").hidden = false;
+}, 10000);
+</script>
 <script>
 // Màn chờ và tự mở lại: máy để lâu thì khung app bên trong có thể bị điện thoại tắt hoặc mất liên lạc với máy chủ
 (function () {
@@ -65,13 +80,14 @@ addEventListener("message", e => {
   // Quay lại app thì giữ nguyên màn hình, chỉ mở mới khi app bên trong không trả lời (trước đây cứ vắng 10 phút là tải lại từ đầu, rất chậm)
   const STALE = 6 * 3600000; // vắng lâu hơn mức này mới tải lại từ đầu
   let win = null, origin = "", last = 0, away = 0, slow = 0, fallback = 0, tries = 0, probe = 0, seen = Date.now();
-  const hide = () => { splash.hidden = true; clearTimeout(slow); clearTimeout(fallback); };
+  const direct2 = document.getElementById("direct2");
+  const hide = () => { direct2.hidden = true; splash.hidden = true; clearTimeout(slow); clearTimeout(fallback); };
   const reload = () => { win = null; wait(); frame.src = frame.src; };
   const wait = () => {
     splash.hidden = false; retry.hidden = true; text.textContent = "Đang mở app…"; clearTimeout(slow); clearTimeout(fallback);
     slow = setTimeout(() => { retry.hidden = false; text.textContent = navigator.onLine ? "Mạng hơi chậm, chờ thêm chút hoặc bấm Tải lại." : "Máy đang mất mạng."; }, 12000);
     // app không báo "đã mở": tự thử lại hai lần, sau đó bỏ màn chờ để thấy khung đang báo gì
-    fallback = setTimeout(() => { if (tries++ < 2) reload(); else hide(); }, 22000);
+    fallback = setTimeout(() => { if (tries++ < 2) reload(); else { hide(); direct2.hidden = false; } }, 22000); // app vẫn im lặng: để lại lối mở thẳng
   };
   wait();
   retry.onclick = () => { tries = 0; location.reload(); };
